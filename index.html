@@ -152,6 +152,12 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--op);margin:0;}
     <p id="status"></p>
 
     <p class="group">Queue</p>
+    <div class="sec">
+      <h3>Trigger</h3>
+      <div class="seg" id="trigSeg"><button data-trig="eq">= presses</button><button data-trig="face">Face down</button></div>
+      <div class="row first"><span id="motionStat"></span><button class="txtbtn" id="motionBtn">Allow motion</button></div>
+      <p class="prev" id="trigPrev"></p>
+    </div>
     <div id="steps"></div>
     <button id="addStep">Add step</button>
 
@@ -185,6 +191,8 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--op);margin:0;}
       <b>Long-press AC/C:</b> number on screen becomes step 1. Re-arms.<br>
       <b>Long-press =:</b> number on screen is added as a new last step.<br>
       <b>Long-press decimal point:</b> wipe. All forces cleared, disarmed.<br>
+      <b>Face-down trigger:</b> choose it under Queue → Trigger. Press +, turn the phone face down, and let them tap any keys. Digits become the needed number; extra or wrong taps are ignored. Face up, only = works. If no + was pressed, one is added.<br>
+      <b>Long-press the history button:</b> allow motion access. Do this after reopening the app if the face-down trigger stops responding.<br>
       Each hidden action clears the screen to 0.
     </p>
     <button id="rearm">Re-arm now</button>
@@ -197,7 +205,7 @@ const OPS={'+':(a,b)=>a+b,'−':(a,b)=>a-b,'×':(a,b)=>a*b,'÷':(a,b)=>a/b};
 const KEY='calcForceCfg.v2',OLD='calcForceCfg.v1',MAXSTEPS=9;
 const $=id=>document.getElementById(id);
 const newStep=o=>Object.assign({type:'fixed',value:'',fmt:'MDhm',offset:2,after:1},o||{});
-const defaults=()=>({steps:[newStep({value:'5520005',after:4}),newStep({value:'3702192120',after:2})],pctFmt:'MDhm',pctOffset:2,shift:3,encAfter:3,commas:true,dot:true});
+const defaults=()=>({steps:[newStep({value:'5520005',after:4}),newStep({value:'3702192120',after:2})],pctFmt:'MDhm',pctOffset:2,shift:3,encAfter:3,commas:true,dot:true,trigger:'eq'});
 
 function load(){
   try{
@@ -233,7 +241,7 @@ function rearm(){run.armed=true;run.idx=0;run.since=0;run.captured=null;run.over
 /* ---------- calculator state ---------- */
 // tokens: numbers and operator strings; tstr: the matching display strings (plain, no commas)
 const st={tokens:[],tstr:[],carried:false,entry:null,raw:'',value:0,lastOp:null,lastOperand:null,
-  justEval:false,forced:null,lastExpr:''};
+  justEval:false,forced:null,lastExpr:'',pendingForce:null,capture:null};
 const lastTok=()=>st.tokens[st.tokens.length-1];
 const lastIsOp=()=>st.tokens.length>0&&typeof lastTok()==='string';
 const shown=()=>st.entry!==null?parseFloat(st.entry):st.value;
@@ -313,7 +321,9 @@ function equals(){
   }else{nums=st.tokens.slice();strs=st.tstr.slice();carried=st.carried;}
   let r=nums.length===1?nums[0]:evalTokens(nums);
   let fstr=null;
-  if(pending()){
+  if(st.pendingForce!==null&&Math.abs(r-Number(st.pendingForce))<=Math.abs(r)*1e-9+1e-9)fstr=st.pendingForce;
+  st.pendingForce=null;
+  if(cfg.trigger!=='face'&&pending()){
     run.since++;
     const s=steps()[run.idx];
     if(run.since>=(+s.after||1)){
@@ -326,14 +336,14 @@ function equals(){
   resetExpr();st.entry=null;st.raw='';st.value=r;st.justEval=true;st.forced=fstr;
   render();renderDot();
 }
-function allClear(){resetExpr();st.entry=null;st.raw='';st.value=0;st.lastOp=null;st.lastOperand=null;st.justEval=false;st.forced=null;st.lastExpr='';}
+function allClear(){st.capture=null;st.pendingForce=null;resetExpr();st.entry=null;st.raw='';st.value=0;st.lastOp=null;st.lastOperand=null;st.justEval=false;st.forced=null;st.lastExpr='';}
 function clearKey(){
   if(st.entry!==null&&st.tokens.length){st.entry=null;st.raw='';}
   else allClear();
   render();
 }
 function back(){
-  if(st.justEval)return;
+  if(st.justEval||st.capture)return;
   if(st.entry!==null){
     st.entry=st.entry.slice(0,-1);st.raw=st.raw.slice(0,-1);
     if(st.entry===''||st.entry==='-'){st.raw='';st.entry=st.tokens.length?null:'0';}
@@ -475,6 +485,12 @@ KEYS.forEach(([id,k,cls])=>{
   if(ICON[id])b.innerHTML=ICON[id];else b.textContent=k;
   if(id==='c')b.id='k-c';
   keys.appendChild(b);
+  b.addEventListener('pointerdown',e=>{
+    if(!st.capture)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    b.classList.add('down');setTimeout(()=>b.classList.remove('down'),120);
+    captureKey(k);
+  });
   if(/^k\d$/.test(id)){
     const d=k;
     if(d==='0')press(b,()=>digit('0'),()=>secret(()=>{if(run.armed)run.armed=false;else rearm();}));
@@ -508,12 +524,81 @@ const closeMenu=()=>{menu.hidden=true;scrim.hidden=true;};
 press($('modeBtn'),()=>{menu.hidden=false;scrim.hidden=false;},openSheet);
 scrim.addEventListener('pointerdown',e=>{e.preventDefault();closeMenu();});
 menu.querySelectorAll('.mi').forEach(m=>press(m,closeMenu));
-press($('histBtn'),()=>{$('hist').hidden=false;});
+const hb=$('histBtn');let hbT=0;
+hb.addEventListener('pointerdown',e=>{e.preventDefault();hb.classList.add('down');hbT=Date.now();});
+hb.addEventListener('pointerup',()=>{hb.classList.remove('down');if(Date.now()-hbT>=650)requestMotion();else $('hist').hidden=false;});
+hb.addEventListener('pointercancel',()=>hb.classList.remove('down'));
 $('histDone').addEventListener('click',()=>{$('hist').hidden=true;});
 let ht=null;
 const hot=$('hot');
 hot.addEventListener('pointerdown',()=>{ht=setTimeout(()=>{ht=null;openSheet();},700);});
 ['pointerup','pointercancel','pointerleave'].forEach(t=>hot.addEventListener(t,()=>{if(ht){clearTimeout(ht);ht=null;}}));
+
+/* ---------- face-down trigger ---------- */
+// Flow: performer presses +, turns the phone face down. While face down, every digit tapped
+// secretly types the next digit of the number needed; all other keys are ignored. Turning it
+// face up completes the number; after that only = works, and it lands on the force.
+const motion={last:0,down:false,since:0,fired:false};
+function startCapture(){
+  if(cfg.trigger!=='face'||!pending()||!$('sheet').hidden||st.capture)return;
+  let V,op='+';
+  if(st.justEval){
+    V=st.value;st.tokens=[V];st.tstr=[resultStr()];st.carried=true;st.justEval=false;st.forced=null;
+  }else{
+    if(st.entry!==null&&lastIsOp()){st.entry=null;st.raw='';}
+    else if(st.entry!==null){capture();st.tokens.push(parseFloat(st.entry));st.tstr.push(st.entry);st.entry=null;st.raw='';}
+    if(lastIsOp()){op=lastTok();st.tokens.pop();st.tstr.pop();}
+    if(!st.tokens.length){st.tokens=[st.value];st.tstr=[plain(st.value)];}
+    V=evalTokens(st.tokens);
+  }
+  const f=applyStep(steps()[run.idx],V);
+  run.idx++;run.since=0;run.captured=null;
+  if(!f){render();renderDot();return;}
+  if(op!=='+'&&op!=='−')op='+';
+  let x=op==='−'?V-f.num:f.num-V;
+  if(x<0){op=op==='+'?'−':'+';x=-x;}
+  st.tokens.push(op);st.tstr.push(op);st.entry=null;st.raw='';
+  st.capture={need:plain(x),typed:0,phase:'down',str:f.str};
+  render();renderDot();
+  try{if(navigator.vibrate)navigator.vibrate(12);}catch(e){}
+}
+function finishCapture(){
+  const c=st.capture;if(!c||c.phase!=='down')return;
+  c.phase='locked';st.entry=c.need;render();
+}
+function captureKey(k){
+  const c=st.capture;if(!c)return;
+  if(c.phase==='down'){
+    if(/^[0-9.]$/.test(k)&&c.typed<c.need.length){c.typed++;st.entry=c.need.slice(0,c.typed);render();}
+    return;
+  }
+  if(k==='='){st.entry=c.need;st.pendingForce=c.str;st.capture=null;equals();}
+}
+function onOrient(e){
+  if(e.beta==null)return;
+  motion.last=Date.now();
+  const b=Math.abs(e.beta);
+  if(b>135){
+    if(!motion.down){motion.down=true;motion.since=Date.now();motion.fired=false;}
+    else if(!motion.fired&&Date.now()-motion.since>150){motion.fired=true;startCapture();}
+  }else if(b<110&&motion.down){
+    motion.down=false;
+    if(motion.fired)finishCapture();
+  }
+}
+window.addEventListener('deviceorientation',onOrient);
+function motionActive(){return Date.now()-motion.last<1500;}
+function requestMotion(){
+  const D=window.DeviceOrientationEvent;
+  if(D&&typeof D.requestPermission==='function'){
+    D.requestPermission().then(r=>{if(r==='granted')flash();setTimeout(refreshMotion,600);}).catch(()=>{});
+  }else{flash();}
+}
+function refreshMotion(){
+  const el=$('motionStat');if(!el)return;
+  el.textContent=motionActive()?'Motion sensors: active':'Motion sensors: not active';
+}
+setInterval(()=>{if(!$('sheet').hidden)refreshMotion();},1000);
 
 /* ---------- settings sheet ---------- */
 const FMTS=[['MDhm','Date and time · MDD h:mm'],['hm12','Time · h:mm, 12-hour'],['hm24','Time · H:mm, 24-hour'],
@@ -526,14 +611,27 @@ const TYPES={fixed:'Number',date:'Date/time',encode:'Encode'};
 function stepHTML(s,i){
   const trig=i===0?'Fires on = press':`= presses after step ${i}`;
   let body='';
-  if(s.type==='fixed')body=`<div class="row"><span>Number</span><input data-i="${i}" data-f="value" type="text" inputmode="decimal" value="${esc(s.value)}"></div>`;
+  if(s.type==='fixed')body=`<div class="row${cfg.trigger==='face'?' first':''}"><span>Number</span><input data-i="${i}" data-f="value" type="text" inputmode="decimal" value="${esc(s.value)}"></div>`;
   if(s.type==='date')body=`<div class="row"><span>Format</span><select data-i="${i}" data-f="fmt">${fmtOpts(s.fmt)}</select></div>
     <div class="row"><span>Minutes ahead</span><input data-i="${i}" data-f="offset" type="number" inputmode="numeric" value="${s.offset}"></div>`;
   return `<div class="sec"><h3>Step ${i+1}${i>0?`<button class="txtbtn del" data-act="del" data-i="${i}">Remove</button>`:''}</h3>
     <div class="seg">${Object.keys(TYPES).map(t=>`<button data-act="type" data-i="${i}" data-t="${t}" class="${s.type===t?'on':''}">${TYPES[t]}</button>`).join('')}</div>
-    <div class="row first"><span>${trig}</span><input data-i="${i}" data-f="after" type="number" min="1" max="99" inputmode="numeric" value="${s.after}"></div>
+    ${cfg.trigger==='face'?'':`<div class="row first"><span>${trig}</span><input data-i="${i}" data-f="after" type="number" min="1" max="99" inputmode="numeric" value="${s.after}"></div>`}
     ${body}<p class="prev" id="prev${i}"></p></div>`;
 }
+function renderTrig(){
+  $('trigSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.trig===cfg.trigger));
+  $('trigPrev').textContent=cfg.trigger==='face'
+    ?'Press +, then turn the phone face down. Whatever is tapped while it is face down becomes the number needed; other keys are ignored. Turn it face up and only = works, landing on the force. Each flip uses the next step.'
+    :'Each step fires on its set = press.';
+  refreshMotion();
+}
+$('trigSeg').addEventListener('click',e=>{
+  const b=e.target.closest('[data-trig]');if(!b)return;
+  cfg.trigger=b.dataset.trig;save();renderTrig();renderSteps();
+  if(cfg.trigger==='face')requestMotion();
+});
+$('motionBtn').addEventListener('click',requestMotion);
 function renderSteps(){
   $('steps').innerHTML=cfg.steps.map(stepHTML).join('');
   $('addStep').disabled=cfg.steps.length>=MAXSTEPS;
@@ -549,7 +647,7 @@ function refresh(){
   $('pctPrev').textContent='If = were pressed now: '+fmtEntry(dateStr(cfg.pctFmt,+cfg.pctOffset||0));
   const ex='1582',enc=ex.split('').map(d=>(+d+(+cfg.shift||0))%10).join('');
   $('encPrev').textContent=`Example: 1582 entered → result ends in ${enc}.`;
-  const st2=!run.armed?'Disarmed':run.override?'Encoding mode':pending()?`Armed, step ${run.idx+1} of ${steps().length}, = pressed ${run.since} since last`:'Queue finished';
+  const st2=!run.armed?'Disarmed':run.override?'Encoding mode':pending()?(cfg.trigger==='face'?`Armed, step ${run.idx+1} of ${steps().length}, waiting for face down`:`Armed, step ${run.idx+1} of ${steps().length}, = pressed ${run.since} since last`):'Queue finished';
   $('status').textContent=st2+'.';
 }
 function openSheet(){
@@ -557,10 +655,10 @@ function openSheet(){
   $('pctFmt').innerHTML=fmtOpts(cfg.pctFmt);$('pctOff').value=cfg.pctOffset;
   $('shift').value=cfg.shift;$('encAfter').value=cfg.encAfter;
   $('commas').checked=cfg.commas;$('dotOn').checked=cfg.dot;
-  renderSteps();$('sheet').hidden=false;
+  renderTrig();renderSteps();$('sheet').hidden=false;
 }
 function closeSheet(){save();rearm();allClear();$('sheet').hidden=true;render();renderDot();}
-$('done').addEventListener('click',closeSheet);
+$('done').addEventListener('click',()=>{if(cfg.trigger==='face')requestMotion();closeSheet();});
 $('rearm').addEventListener('click',()=>{rearm();renderDot();refresh();});
 $('addStep').addEventListener('click',()=>{if(cfg.steps.length<MAXSTEPS){cfg.steps.push(newStep());save();renderSteps();}});
 $('steps').addEventListener('click',e=>{
