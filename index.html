@@ -80,12 +80,32 @@ body{margin:0;height:100%;background:var(--bg);color:#fff;overflow:hidden;oversc
 .msep{height:1px;background:rgba(255,255,255,.12);margin:6px 18px;}
 
 /* history */
-#hist{position:fixed;inset:0;z-index:15;background:#000;padding:calc(env(safe-area-inset-top,0px) + 8px) 16px 0;}
-#hist[hidden]{display:none;}
-.hist-head{display:flex;justify-content:space-between;align-items:center;height:44px;}
-.hist-head b{font-size:17px;font-weight:600;}
-.hist-head span{width:52px;}
-.empty{color:var(--muted);text-align:center;margin-top:30vh;font-size:17px;}
+.hist{position:fixed;inset:0;z-index:15;}
+.hist[hidden]{display:none;}
+#hscrim{position:absolute;inset:0;background:rgba(0,0,0,.45);opacity:0;transition:opacity .3s;}
+.hist.open #hscrim{opacity:1;}
+#hsheet{position:absolute;display:flex;flex-direction:column;background:#1c1c1e;color:#fff;overflow:hidden;
+  border:1px solid rgba(255,255,255,.06);box-shadow:0 -6px 40px rgba(0,0,0,.5);
+  transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.8,.2,1),top .3s,left .3s,right .3s,bottom .3s,border-radius .3s;}
+.hist.open #hsheet{transform:none;}
+#hsheet.medium{top:47%;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));border-radius:40px;}
+#hsheet.large{top:calc(env(safe-area-inset-top,0px) + 6px);left:0;right:0;bottom:0;border-radius:40px 40px 0 0;}
+#hgrab{flex:none;height:22px;display:flex;justify-content:center;align-items:center;touch-action:none;}
+#hgrab i{width:36px;height:5px;border-radius:3px;background:#4a4a4e;}
+#hhead{flex:none;display:flex;justify-content:space-between;align-items:center;padding:4px 16px 6px;touch-action:none;}
+.hpill{height:44px;padding:0 17px;border-radius:22px;background:#232325;border:1px solid rgba(255,255,255,.08);color:#fff;font:inherit;font-size:17px;}
+.hpill.red{color:#ff5a4f;margin-left:8px;}
+.hclose{width:44px;height:44px;border-radius:50%;background:#232325;border:1px solid rgba(255,255,255,.08);color:#fff;display:flex;align-items:center;justify-content:center;padding:0;}
+.hclose svg{width:20px;height:20px;}
+#hlist{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 21px calc(env(safe-area-inset-bottom,0px) + 20px);overscroll-behavior:contain;}
+.hgroup{color:#8e8e93;font-size:21px;font-weight:500;padding:26px 0 12px;border-bottom:1px solid #38383a;}
+.hrow{display:flex;align-items:center;padding:16px 0 15px;border-bottom:1px solid #38383a;}
+.hrow .hx{flex:1;min-width:0;}
+.hrow .he{color:#8e8e93;font-size:15px;word-break:break-all;line-height:1.25;}
+.hrow .hr{font-size:22px;margin-top:3px;word-break:break-all;}
+.hrow.down{background:rgba(255,255,255,.05);}
+.hdel{flex:none;background:none;border:0;color:#ff5a4f;font:inherit;font-size:16px;padding:8px 0 8px 14px;}
+.hempty{color:#8e8e93;text-align:center;font-size:17px;padding:60px 0;}
 
 /* settings */
 #sheet{position:fixed;inset:0;z-index:30;background:#000;color:#eee;overflow-y:auto;-webkit-overflow-scrolling:touch;
@@ -141,9 +161,16 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--op);margin:0;}
   </div>
 </div>
 
-<div id="hist" hidden>
-  <div class="hist-head"><span></span><b>History</b><button class="txtbtn" id="histDone">Done</button></div>
-  <p class="empty">No History</p>
+<div id="hist" class="hist" hidden>
+  <div id="hscrim"></div>
+  <div id="hsheet" class="medium">
+    <div id="hgrab"><i></i></div>
+    <div id="hhead">
+      <div><button class="hpill" id="hEdit">Edit</button><button class="hpill red" id="hClear" hidden>Clear</button></div>
+      <button class="hclose" id="hClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+    </div>
+    <div id="hlist"></div>
+  </div>
 </div>
 
 <div id="sheet" hidden>
@@ -245,7 +272,16 @@ const st={tokens:[],tstr:[],carried:false,entry:null,raw:'',value:0,lastOp:null,
 const lastTok=()=>st.tokens[st.tokens.length-1];
 const lastIsOp=()=>st.tokens.length>0&&typeof lastTok()==='string';
 const shown=()=>st.entry!==null?parseFloat(st.entry):st.value;
-const plain=v=>fmtNum(v).replace(/,/g,'');
+function fullStr(v){
+  if(!isFinite(v))return 'Error';
+  const a=Math.abs(v);
+  if(Number.isInteger(v)&&a<1e21)return BigInt(v).toString();
+  if(a>=1e21||a<1e-9)return String(v);
+  const k=Math.max(1,Math.floor(Math.log10(a))+1),dec=Math.min(20,Math.max(0,15-k));
+  let s=v.toFixed(dec);if(s.includes('.'))s=s.replace(/0+$/,'').replace(/\.$/,'');
+  return s;
+}
+const plain=v=>fullStr(v);
 const resultStr=()=>st.forced!==null?st.forced:plain(st.value);
 function shownStr(){return st.entry!==null?st.entry:resultStr();}
 function evalTokens(t){
@@ -300,11 +336,11 @@ function balance(nums,strs,carried,delta){
   const out=strs.slice();out[pick]=plain(nv);return out;
 }
 function exprText(nums,strs){
-  return strs.map((s,i)=>typeof nums[i]==='string'?s:fmtOperand(s,i)).join('');
+  return strs.map((s,i)=>typeof nums[i]==='string'?(s==='−'?'-':s):fmtOperand(s,i)).join('');
 }
 function fmtOperand(s,i){
   let f=fmtEntry(s);
-  if(f[0]==='-'){f='−'+f.slice(1);if(i>0)f='('+f+')';}
+  if(f[0]==='-'&&i>0)f='('+f+')';
   return f;
 }
 function equals(){
@@ -333,6 +369,7 @@ function equals(){
     }
   }
   st.lastExpr=exprText(nums,strs);
+  addHistory(st.lastExpr,fstr!==null?fmtEntry(fstr):fmtNum(r),fstr!==null?fstr:fullStr(r),fstr!==null);
   resetExpr();st.entry=null;st.raw='';st.value=r;st.justEval=true;st.forced=fstr;
   render();renderDot();
 }
@@ -413,13 +450,13 @@ function fmtNum(v){
   if(!isFinite(v))return 'Error';
   if(v===0)return '0';
   const a=Math.abs(v);
-  if(a<1e15&&a>=1e-9){
+  if(a<1e10&&a>=1e-9){
     if(Number.isInteger(v))return fmtEntry(String(v));
     const k=Math.max(1,Math.floor(Math.log10(a))+1),dec=Math.min(20,Math.max(0,11-k));
     let s=v.toFixed(dec);if(s.includes('.'))s=s.replace(/0+$/,'').replace(/\.$/,'');
     return fmtEntry(s);
   }
-  return v.toExponential(6).replace(/\.?0+e/,'e').replace('e+','e');
+  return v.toExponential(3).replace(/\.?0+e/,'e').replace('e+','e');
 }
 const num=$('num'),expr=$('expr'),numLine=$('numLine'),exprLine=$('exprLine');
 function fitLine(el,line,minRatio){
@@ -429,7 +466,7 @@ function fitLine(el,line,minRatio){
   while(el.getBoundingClientRect().width>w&&fs>floor&&g++<40){fs*=0.95;el.style.fontSize=fs+'px';}
   if(el.getBoundingClientRect().width>w)line.classList.add('over');
 }
-function fit(){fitLine(num,numLine,0.58);fitLine(expr,exprLine,0.8);}
+function fit(){fitLine(num,numLine,0.58);fitLine(expr,exprLine,0.42);}
 function render(){
   let big,small='';
   if(st.justEval){big=st.forced!==null?fmtEntry(st.forced):fmtNum(st.value);small=st.lastExpr;}
@@ -498,6 +535,7 @@ KEYS.forEach(([id,k,cls])=>{
   }
   else if(id==='dt')press(b,()=>digit('.'),()=>secret(()=>{
     try{localStorage.removeItem(OLD);}catch(e){}
+    hist=[];saveHist();
     cfg=defaults();cfg.steps=[newStep({after:4})];save();rearm();run.armed=false;
   }));
   else if(id==='c')press(b,clearKey,()=>{const v=shownStr();secret(()=>{
@@ -526,9 +564,76 @@ scrim.addEventListener('pointerdown',e=>{e.preventDefault();closeMenu();});
 menu.querySelectorAll('.mi').forEach(m=>press(m,closeMenu));
 const hb=$('histBtn');let hbT=0;
 hb.addEventListener('pointerdown',e=>{e.preventDefault();hb.classList.add('down');hbT=Date.now();});
-hb.addEventListener('pointerup',()=>{hb.classList.remove('down');if(Date.now()-hbT>=650)requestMotion();else $('hist').hidden=false;});
+hb.addEventListener('pointerup',()=>{hb.classList.remove('down');if(Date.now()-hbT>=650)requestMotion();else openHist();});
 hb.addEventListener('pointercancel',()=>hb.classList.remove('down'));
-$('histDone').addEventListener('click',()=>{$('hist').hidden=true;});
+/* history sheet */
+const HKEY='calcHistory.v1';
+let hist=[];try{hist=JSON.parse(localStorage.getItem(HKEY)||'[]');if(!Array.isArray(hist))hist=[];}catch(e){hist=[];}
+function saveHist(){try{localStorage.setItem(HKEY,JSON.stringify(hist));}catch(e){}}
+function addHistory(ex,res,raw,forced){
+  if(!ex)return;
+  hist.unshift({e:ex,r:res,v:raw,f:forced,t:Date.now()});
+  if(hist.length>200)hist.length=200;
+  saveHist();
+}
+let hEdit=false;
+const hEl=$('hist'),hSheet=$('hsheet'),hList=$('hlist');
+function groupOf(t){
+  const d=new Date(t),now=new Date();
+  const day=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime();
+  const diff=Math.round((day(now)-day(d))/86400000);
+  if(diff<=0)return 'Today';
+  if(diff===1)return 'Yesterday';
+  if(diff<=7)return 'Previous 7 Days';
+  if(diff<=30)return 'Previous 30 Days';
+  return d.toLocaleString('en-US',{month:'long',year:d.getFullYear()===now.getFullYear()?undefined:'numeric'});
+}
+function renderHist(){
+  $('hEdit').textContent=hEdit?'Done':'Edit';
+  $('hClear').hidden=!hEdit||!hist.length;
+  if(!hist.length){hList.innerHTML='<div class="hempty">No History</div>';return;}
+  let html='',last=null;
+  hist.forEach((h,i)=>{
+    const g=groupOf(h.t);
+    if(g!==last){html+=`<div class="hgroup">${g}</div>`;last=g;}
+    html+=`<div class="hrow" data-i="${i}"><div class="hx"><div class="he">${esc(h.e)}</div><div class="hr">${esc(h.r)}</div></div>${hEdit?`<button class="hdel" data-del="${i}">Delete</button>`:''}</div>`;
+  });
+  hList.innerHTML=html;
+}
+function openHist(){
+  hEdit=false;renderHist();hSheet.className='medium';
+  hEl.hidden=false;hList.scrollTop=0;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>hEl.classList.add('open')));
+}
+function closeHist(){
+  hEl.classList.remove('open');
+  setTimeout(()=>{if(!hEl.classList.contains('open'))hEl.hidden=true;},320);
+}
+$('hClose').addEventListener('click',closeHist);
+$('hscrim').addEventListener('click',closeHist);
+$('hEdit').addEventListener('click',()=>{hEdit=!hEdit;renderHist();});
+$('hClear').addEventListener('click',()=>{hist=[];saveHist();hEdit=false;renderHist();});
+hList.addEventListener('click',e=>{
+  const del=e.target.closest('[data-del]');
+  if(del){hist.splice(+del.dataset.del,1);saveHist();renderHist();return;}
+  const row=e.target.closest('.hrow');if(!row||hEdit)return;
+  const h=hist[+row.dataset.i];if(!h)return;
+  allClear();
+  st.value=Number(h.v);st.forced=h.f?h.v:null;st.lastExpr=h.e;st.justEval=true;
+  render();hSheet.className='medium';
+});
+/* drag the sheet: up to expand, down to shrink or close */
+let hy=null;
+['hgrab','hhead'].forEach(id=>{
+  const el=$(id);
+  el.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;hy=e.clientY;});
+});
+window.addEventListener('pointerup',e=>{
+  if(hy===null)return;const dy=e.clientY-hy;hy=null;
+  if(dy<-30)hSheet.className='large';
+  else if(dy>40){if(hSheet.className==='large')hSheet.className='medium';else closeHist();}
+});
+hList.addEventListener('scroll',()=>{if(hList.scrollTop>20&&hSheet.className==='medium')hSheet.className='large';});
 let ht=null;
 const hot=$('hot');
 hot.addEventListener('pointerdown',()=>{ht=setTimeout(()=>{ht=null;openSheet();},700);});
