@@ -1,5 +1,5 @@
 // Bump this version whenever any file changes.
-const CACHE = 'calc-v6';
+const CACHE = 'calc-v7';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './apple-touch-icon.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -16,6 +16,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
+  if (new URL(req.url).searchParams.has('fresh')) return; // update checks always go to the network
   if (req.mode === 'navigate') {
     // Try the network briefly so updates arrive; fall back to the cached app instantly offline.
     e.respondWith((async () => {

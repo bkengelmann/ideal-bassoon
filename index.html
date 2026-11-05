@@ -217,19 +217,27 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--op);margin:0;}
       <b>Long-press ×:</b> encoding mode. The first number entered is hidden in the last digits of the result on the set = press. Long-press 0 twice to return to the queue.<br>
       <b>Long-press AC/C:</b> number on screen becomes step 1. Re-arms.<br>
       <b>Long-press =:</b> number on screen is added as a new last step.<br>
-      <b>Long-press decimal point:</b> wipe. All forces cleared, disarmed.<br>
+      <b>Long-press decimal point:</b> wipe and lock. Forces and history cleared; the phone becomes a plain calculator with no hidden controls. To unlock: type the unlock code, then hold =. Unlocking restores the default forces.<br>
       <b>Face-down trigger:</b> choose it under Queue → Trigger. Press +, turn the phone face down, and let them tap any keys. Digits become the needed number; extra or wrong taps are ignored. Face up, only = works. If no + was pressed, one is added.<br>
       <b>Long-press the history button:</b> allow motion access. Do this after reopening the app if the face-down trigger stops responding.<br>
       Each hidden action clears the screen to 0.
     </p>
     <button id="rearm">Re-arm now</button>
+    <p class="group">App</p>
+    <div class="sec">
+      <div class="row first"><span id="verLabel"></span><button class="txtbtn" id="updBtn">Check for updates</button></div>
+      <p class="prev" id="updMsg"></p>
+    </div>
   </div>
 </div>
 
 <script>
 (()=>{
 const OPS={'+':(a,b)=>a+b,'−':(a,b)=>a-b,'×':(a,b)=>a*b,'÷':(a,b)=>a/b};
-const KEY='calcForceCfg.v2',OLD='calcForceCfg.v1',MAXSTEPS=9;
+const APP_VERSION='7';
+const UNLOCK_CODE='5520005'; // type this, then hold = to unlock a locked phone
+const KEY='calcForceCfg.v2',OLD='calcForceCfg.v1',MAXSTEPS=9,LOCKKEY='calcLock.v1';
+let locked=false;try{locked=localStorage.getItem(LOCKKEY)==='1';}catch(e){}
 const $=id=>document.getElementById(id);
 const newStep=o=>Object.assign({type:'fixed',value:'',fmt:'MDhm',offset:2,after:1},o||{});
 const defaults=()=>({steps:[newStep({value:'5520005',after:4}),newStep({value:'3702192120',after:2})],pctFmt:'MDhm',pctOffset:2,shift:3,encAfter:3,commas:true,dot:true,trigger:'eq'});
@@ -262,7 +270,7 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(cfg));}catch(e){}}
 /* ---------- force runtime ---------- */
 const run={armed:true,idx:0,since:0,captured:null,override:null};
 const steps=()=>run.override||cfg.steps;
-const pending=()=>run.armed&&run.idx<steps().length;
+const pending=()=>!locked&&run.armed&&run.idx<steps().length;
 function rearm(){run.armed=true;run.idx=0;run.since=0;run.captured=null;run.override=null;}
 
 /* ---------- calculator state ---------- */
@@ -344,16 +352,16 @@ function fmtOperand(s,i){
   return f;
 }
 function equals(){
+  if(st.justEval&&st.entry===null&&st.capture===null)return; // extra = after a result does nothing
   capture();
   let nums,strs,carried;
-  if(lastIsOp()){
-    const o=lastTok(),operand=shown(),os=st.entry!==null?st.entry:plain(st.value);
-    nums=st.tokens.concat([operand]);strs=st.tstr.concat([os]);carried=st.carried;
-    st.lastOp=o;st.lastOperand=operand;
+  if(lastIsOp()&&st.entry!==null){
+    nums=st.tokens.concat([parseFloat(st.entry)]);strs=st.tstr.concat([st.entry]);carried=st.carried;
+  }else if(lastIsOp()){
+    // trailing operator with nothing after it: drop it
+    nums=st.tokens.slice(0,-1);strs=st.tstr.slice(0,-1);carried=st.carried;
   }else if(st.tokens.length===0){
-    const b=shown(),bs=shownStr();
-    if(st.lastOp&&st.entry===null){nums=[b,st.lastOp,st.lastOperand];strs=[bs,st.lastOp,plain(st.lastOperand)];carried=true;}
-    else{nums=[b];strs=[bs];carried=false;}
+    nums=[shown()];strs=[shownStr()];carried=false;
   }else{nums=st.tokens.slice();strs=st.tstr.slice();carried=st.carried;}
   let r=nums.length===1?nums[0]:evalTokens(nums);
   let fstr=null;
@@ -485,11 +493,11 @@ function flash(){
 }
 
 /* ---------- input ---------- */
-function press(el,tap,long){
+function press(el,tap,long,keepLocked){
   let t=null;
   el.addEventListener('pointerdown',e=>{
     e.preventDefault();el.classList.add('down');
-    if(long)t=setTimeout(()=>{t=null;el.classList.remove('down');long();},650);
+    if(long&&(!locked||keepLocked))t=setTimeout(()=>{t=null;el.classList.remove('down');long();},650);
     else if(tap)tap();
   });
   const up=e=>{
@@ -537,11 +545,21 @@ KEYS.forEach(([id,k,cls])=>{
     try{localStorage.removeItem(OLD);}catch(e){}
     hist=[];saveHist();
     cfg=defaults();cfg.steps=[newStep({after:4})];save();rearm();run.armed=false;
+    locked=true;try{localStorage.setItem(LOCKKEY,'1');}catch(e){}
   }));
   else if(id==='c')press(b,clearKey,()=>{const v=shownStr();secret(()=>{
     cfg.steps[0]=newStep(Object.assign({},cfg.steps[0],{type:'fixed',value:v}));save();rearm();});});
-  else if(id==='eq')press(b,equals,()=>{const v=shownStr();secret(()=>{
-    if(cfg.steps.length<MAXSTEPS){cfg.steps.push(newStep({value:v,after:1}));save();}});});
+  else if(id==='eq')press(b,equals,()=>{
+    const v=shownStr();
+    if(locked){
+      if(st.entry!==null&&st.tokens.length===0&&st.entry===UNLOCK_CODE){
+        locked=false;try{localStorage.removeItem(LOCKKEY);}catch(e){}
+        cfg=defaults();save();secret(()=>rearm());
+      }else equals();
+      return;
+    }
+    secret(()=>{if(cfg.steps.length<MAXSTEPS){cfg.steps.push(newStep({value:v,after:1}));save();}});
+  },true);
   else if(id==='pc')press(b,percent,()=>secret(()=>{
     cfg.steps[0]=newStep(Object.assign({},cfg.steps[0],{type:'date',fmt:cfg.pctFmt,offset:cfg.pctOffset}));save();rearm();}));
   else if(id==='mu')press(b,()=>op('×'),()=>secret(()=>{rearm();run.override=[newStep({type:'encode',after:+cfg.encAfter||3})];}));
@@ -564,7 +582,7 @@ scrim.addEventListener('pointerdown',e=>{e.preventDefault();closeMenu();});
 menu.querySelectorAll('.mi').forEach(m=>press(m,closeMenu));
 const hb=$('histBtn');let hbT=0;
 hb.addEventListener('pointerdown',e=>{e.preventDefault();hb.classList.add('down');hbT=Date.now();});
-hb.addEventListener('pointerup',()=>{hb.classList.remove('down');if(Date.now()-hbT>=650)requestMotion();else openHist();});
+hb.addEventListener('pointerup',()=>{hb.classList.remove('down');if(Date.now()-hbT>=650){if(!locked)requestMotion();}else openHist();});
 hb.addEventListener('pointercancel',()=>hb.classList.remove('down'));
 /* history sheet */
 const HKEY='calcHistory.v1';
@@ -757,6 +775,8 @@ function refresh(){
 }
 function openSheet(){
   closeMenu();
+  if(locked)return;
+  $('verLabel').textContent='Version '+APP_VERSION;$('updMsg').textContent='';
   $('pctFmt').innerHTML=fmtOpts(cfg.pctFmt);$('pctOff').value=cfg.pctOffset;
   $('shift').value=cfg.shift;$('encAfter').value=cfg.encAfter;
   $('commas').checked=cfg.commas;$('dotOn').checked=cfg.dot;
@@ -764,6 +784,21 @@ function openSheet(){
 }
 function closeSheet(){save();rearm();allClear();$('sheet').hidden=true;render();renderDot();}
 $('done').addEventListener('click',()=>{if(cfg.trigger==='face')requestMotion();closeSheet();});
+async function checkUpdate(){
+  const msg=$('updMsg');msg.textContent='Checking…';
+  try{
+    const r=await fetch('index.html?fresh='+Date.now(),{cache:'no-store'});
+    if(!r.ok)throw new Error('bad');
+    const m=(await r.text()).match(/const APP_VERSION='([^']+)'/);
+    const remote=m?m[1]:null;
+    if(!remote||remote===APP_VERSION){msg.textContent='Up to date.';return;}
+    msg.textContent='Installing version '+remote+'…';
+    try{const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(reg)await reg.update();}catch(e){}
+    try{const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)));}catch(e){}
+    save();setTimeout(()=>location.reload(),500);
+  }catch(e){msg.textContent='Could not reach the server. Try again with signal.';}
+}
+$('updBtn').addEventListener('click',checkUpdate);
 $('rearm').addEventListener('click',()=>{rearm();renderDot();refresh();});
 $('addStep').addEventListener('click',()=>{if(cfg.steps.length<MAXSTEPS){cfg.steps.push(newStep());save();renderSteps();}});
 $('steps').addEventListener('click',e=>{
