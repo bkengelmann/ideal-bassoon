@@ -35,6 +35,8 @@ body{margin:0;height:100%;background:var(--bg);color:#fff;overflow:hidden;oversc
 .round.down{transition:none;background:#3a3a3c;}
 #dot{position:absolute;left:50%;top:6px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:#262626;opacity:0;pointer-events:none;}
 #dot.flash{background:#6a6a6a;}
+#dot.warn{animation:dotBlink 1s steps(1,end) infinite;}
+@keyframes dotBlink{0%{opacity:1}50%{opacity:0}}
 
 #display{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;padding:0 2px 12px;}
 .line{width:100%;display:flex;justify-content:flex-end;overflow:hidden;}
@@ -210,6 +212,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--op);margin:0;}
 
     <p class="group">Hidden controls</p>
     <p class="help">
+      <b>All hidden presses are 2-second holds.</b><br>
       <b>Long-press the mode button</b> (or the blank area at the top): this panel. Closing it re-arms.<br>
       <b>Long-press 1–9:</b> step 1 fires on that = press. Re-arms.<br>
       <b>Long-press 0:</b> disarm. Again: re-arm the full queue.<br>
@@ -219,7 +222,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--op);margin:0;}
       <b>Long-press =:</b> number on screen is added as a new last step.<br>
       <b>Long-press decimal point:</b> wipe and lock. Forces and history cleared; the phone becomes a plain calculator with no hidden controls. To unlock: type the unlock code, then hold =. Unlocking restores the default forces.<br>
       <b>Face-down trigger:</b> choose it under Queue → Trigger. Press +, turn the phone face down, and let them tap any keys. Digits become the needed number; extra or wrong taps are ignored. Face up, only = works. If no + was pressed, one is added.<br>
-      <b>Long-press the history button:</b> allow motion access. Do this after reopening the app if the face-down trigger stops responding.<br>
+      <b>Long-press the history button:</b> allow motion access. Do this after reopening the app if the face-down trigger stops responding. While face down is the trigger, the armed dot blinks whenever motion access is off.<br>
       Each hidden action clears the screen to 0.
     </p>
     <button id="rearm">Re-arm now</button>
@@ -234,7 +237,8 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--op);margin:0;}
 <script>
 (()=>{
 const OPS={'+':(a,b)=>a+b,'−':(a,b)=>a-b,'×':(a,b)=>a*b,'÷':(a,b)=>a/b};
-const APP_VERSION='7';
+const APP_VERSION='8';
+const HOLD_MS=2000; // how long a hidden press must be held
 const UNLOCK_CODE='5520005'; // type this, then hold = to unlock a locked phone
 const KEY='calcForceCfg.v2',OLD='calcForceCfg.v1',MAXSTEPS=9,LOCKKEY='calcLock.v1';
 let locked=false;try{locked=localStorage.getItem(LOCKKEY)==='1';}catch(e){}
@@ -484,7 +488,9 @@ function render(){
   fit();
   $('k-c').textContent=st.entry!==null||st.tokens.length?'C':'AC';
 }
-function renderDot(){$('dot').style.opacity=cfg.dot&&pending()?'1':'0';}
+// Blinks while the face-down trigger is armed but no motion readings are arriving.
+function motionWarn(){return cfg.dot&&cfg.trigger==='face'&&pending()&&!st.capture&&!motionActive();}
+function renderDot(){const d=$('dot');d.classList.toggle('warn',motionWarn());d.style.opacity=cfg.dot&&pending()?'1':'0';}
 function flash(){
   try{if(navigator.vibrate)navigator.vibrate(12);}catch(e){}
   if(!cfg.dot)return;
@@ -497,7 +503,7 @@ function press(el,tap,long,keepLocked){
   let t=null;
   el.addEventListener('pointerdown',e=>{
     e.preventDefault();el.classList.add('down');
-    if(long&&(!locked||keepLocked))t=setTimeout(()=>{t=null;el.classList.remove('down');long();},650);
+    if(long&&(!locked||keepLocked))t=setTimeout(()=>{t=null;el.classList.remove('down');long();},HOLD_MS);
     else if(tap)tap();
   });
   const up=e=>{
@@ -582,7 +588,7 @@ scrim.addEventListener('pointerdown',e=>{e.preventDefault();closeMenu();});
 menu.querySelectorAll('.mi').forEach(m=>press(m,closeMenu));
 const hb=$('histBtn');let hbT=0;
 hb.addEventListener('pointerdown',e=>{e.preventDefault();hb.classList.add('down');hbT=Date.now();});
-hb.addEventListener('pointerup',()=>{hb.classList.remove('down');if(Date.now()-hbT>=650){if(!locked)requestMotion();}else openHist();});
+hb.addEventListener('pointerup',()=>{hb.classList.remove('down');if(Date.now()-hbT>=HOLD_MS){if(!locked)requestMotion();}else openHist();});
 hb.addEventListener('pointercancel',()=>hb.classList.remove('down'));
 /* history sheet */
 const HKEY='calcHistory.v1';
@@ -654,7 +660,7 @@ window.addEventListener('pointerup',e=>{
 hList.addEventListener('scroll',()=>{if(hList.scrollTop>20&&hSheet.className==='medium')hSheet.className='large';});
 let ht=null;
 const hot=$('hot');
-hot.addEventListener('pointerdown',()=>{ht=setTimeout(()=>{ht=null;openSheet();},700);});
+hot.addEventListener('pointerdown',()=>{ht=setTimeout(()=>{ht=null;openSheet();},HOLD_MS);});
 ['pointerup','pointercancel','pointerleave'].forEach(t=>hot.addEventListener(t,()=>{if(ht){clearTimeout(ht);ht=null;}}));
 
 /* ---------- face-down trigger ---------- */
@@ -722,6 +728,7 @@ function refreshMotion(){
   el.textContent=motionActive()?'Motion sensors: active':'Motion sensors: not active';
 }
 setInterval(()=>{if(!$('sheet').hidden)refreshMotion();},1000);
+setInterval(()=>{const d=$('dot');if(d.classList.contains('warn')!==motionWarn())renderDot();},500);
 
 /* ---------- settings sheet ---------- */
 const FMTS=[['MDhm','Date and time · MDD h:mm'],['hm12','Time · h:mm, 12-hour'],['hm24','Time · H:mm, 24-hour'],
