@@ -223,9 +223,17 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--op);margin:0;}
       <b>Long-press decimal point:</b> wipe and lock. Forces and history cleared; the phone becomes a plain calculator with no hidden controls. To unlock: type the unlock code, then hold =. Unlocking restores the default forces.<br>
       <b>Face-down trigger:</b> choose it under Queue → Trigger. Press +, turn the phone face down, and let them tap any keys. Digits become the needed number; extra or wrong taps are ignored. Face up, only = works. If no + was pressed, one is added.<br>
       <b>Long-press the history button:</b> allow motion access. Do this after reopening the app if the face-down trigger stops responding. While face down is the trigger, the armed dot blinks whenever motion access is off.<br>
+      <b>Face-down safety:</b> flipped and turned back up with nothing tapped, nothing happens and the force stays armed. Hold AC for 2 seconds while a flip is in progress to cancel it the same way.<br>
+      <b>Forced answers:</b> if the line above can't be made to add up (×, ÷ or a single number), it is left blank and the result stays out of history.<br>
+      <b>Routine link:</b> copy the link below and write it to an NFC tag or QR code. Opening it loads these forces and the trigger; the code then disappears from the address bar. A locked phone ignores it.<br>
       Each hidden action clears the screen to 0.
     </p>
     <button id="rearm">Re-arm now</button>
+    <p class="group">Routine link</p>
+    <div class="sec">
+      <div class="row first"><span>Link with these forces</span><button class="txtbtn" id="linkBtn">Copy</button></div>
+      <p class="prev" id="linkPrev" style="-webkit-user-select:text;user-select:text;word-break:break-all"></p>
+    </div>
     <p class="group">App</p>
     <div class="sec">
       <div class="row first"><span id="verLabel"></span><button class="txtbtn" id="updBtn">Check for updates</button></div>
@@ -271,11 +279,54 @@ function load(){
 let cfg=load();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(cfg));}catch(e){}}
 
+/* ---------- routine links ----------
+   A link can carry forces after the #, for NFC tags and QR codes:
+     #q=5520005@4,date.MDhm.2@1,enc@3&t=eq
+   Steps are separated by commas; @n is the = press it fires on.
+   number@n  ·  date.FORMAT.MINUTES@n  ·  enc@n.   t=eq (= presses) or t=face (face down).
+   The app loads them, then wipes them from the address bar. A locked phone ignores them. */
+const LINK_FMTS=['MDhm','hm12','hm24','MDY','MDYY','DMY','MD'];
+function parseLink(h){
+  const p={};h.replace(/^#/,'').split('&').forEach(kv=>{const i=kv.indexOf('=');if(i>0)p[kv.slice(0,i)]=decodeURIComponent(kv.slice(i+1));});
+  if(!('q' in p)&&!('t' in p))return null;
+  const out={};
+  if(p.t==='eq'||p.t==='face')out.trigger=p.t;
+  if('q' in p){
+    const steps=[];
+    for(const raw of p.q.split(',').slice(0,MAXSTEPS)){
+      const [body,at]=raw.split('@');const after=Math.min(99,Math.max(1,parseInt(at,10)||1));
+      if(/^enc$/i.test(body))steps.push(newStep({type:'encode',after}));
+      else if(/^date\./i.test(body)){
+        const [,fmt,off]=body.split('.');
+        if(!LINK_FMTS.includes(fmt))return null;
+        steps.push(newStep({type:'date',fmt,offset:Math.min(1440,Math.max(-1440,parseInt(off,10)||0)),after}));
+      }else{
+        const v=body.replace(/[,\s]/g,'');
+        if(v===''||!isFinite(Number(v)))return null;
+        steps.push(newStep({type:'fixed',value:v,after}));
+      }
+    }
+    if(!steps.length)return null;
+    out.steps=steps;
+  }
+  return out;
+}
+function buildLink(){
+  const q=cfg.steps.map(s=>(s.type==='encode'?'enc':s.type==='date'?`date.${s.fmt}.${+s.offset||0}`:String(s.value).replace(/[,\s]/g,''))+'@'+(+s.after||1)).join(',');
+  return location.origin+location.pathname+'#q='+q+'&t='+cfg.trigger;
+}
+(function fromLink(){
+  if(!location.hash)return;
+  const l=locked?null:parseLink(location.hash);
+  if(l){Object.assign(cfg,l);save();}
+  try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}
+})();
+
 /* ---------- force runtime ---------- */
 const run={armed:true,idx:0,since:0,captured:null,override:null};
 const steps=()=>run.override||cfg.steps;
 const pending=()=>!locked&&run.armed&&run.idx<steps().length;
-function rearm(){run.armed=true;run.idx=0;run.since=0;run.captured=null;run.override=null;}
+function rearm(){st.capture=null;run.armed=true;run.idx=0;run.since=0;run.captured=null;run.override=null;}
 
 /* ---------- calculator state ---------- */
 // tokens: numbers and operator strings; tstr: the matching display strings (plain, no commas)
@@ -336,15 +387,16 @@ function op(o){
 function balance(nums,strs,carried,delta){
   if(!isFinite(delta)||Math.abs(delta)<1e-12)return strs;
   const n=nums.length,cands=[];
+  if(n<2)return null;
   for(let i=0;i<n-1;i+=2){
     const prev=i>0?nums[i-1]:'+',next=nums[i+1];
     if((prev==='+'||prev==='−')&&(next==='+'||next==='−'))cands.push(i);
   }
-  if(!cands.length)return strs;
-  const pick=carried&&cands[0]===0?0:cands[0];
+  if(!cands.length)return null;
+  const pick=cands[0];
   const sign=pick>0&&nums[pick-1]==='−'?-1:1;
   const nv=nums[pick]+sign*delta;
-  if(!(nv>=0))return strs;
+  if(!(nv>=0))return null;
   const out=strs.slice();out[pick]=plain(nv);return out;
 }
 function exprText(nums,strs){
@@ -376,16 +428,17 @@ function equals(){
     const s=steps()[run.idx];
     if(run.since>=(+s.after||1)){
       const f=applyStep(s,r);
-      if(f){strs=balance(nums,strs,carried,f.num-r);r=f.num;fstr=f.str;}
+      if(f){const b=balance(nums,strs,carried,f.num-r);strs=b;r=f.num;fstr=f.str;}
       run.idx++;run.since=0;run.captured=null;
     }
   }
-  st.lastExpr=exprText(nums,strs);
-  addHistory(st.lastExpr,fstr!==null?fmtEntry(fstr):fmtNum(r),fstr!==null?fstr:fullStr(r),fstr!==null);
+  // If the line above can't be made to add up to a forced answer, leave it blank and keep it out of history.
+  st.lastExpr=strs?exprText(nums,strs):'';
+  if(strs)addHistory(st.lastExpr,fstr!==null?fmtEntry(fstr):fmtNum(r),fstr!==null?fstr:fullStr(r),fstr!==null);
   resetExpr();st.entry=null;st.raw='';st.value=r;st.justEval=true;st.forced=fstr;
   render();renderDot();
 }
-function allClear(){st.capture=null;st.pendingForce=null;resetExpr();st.entry=null;st.raw='';st.value=0;st.lastOp=null;st.lastOperand=null;st.justEval=false;st.forced=null;st.lastExpr='';}
+function allClear(){if(st.capture)giveBackStep();st.capture=null;st.pendingForce=null;resetExpr();st.entry=null;st.raw='';st.value=0;st.lastOp=null;st.lastOperand=null;st.justEval=false;st.forced=null;st.lastExpr='';}
 function clearKey(){
   if(st.entry!==null&&st.tokens.length){st.entry=null;st.raw='';}
   else allClear();
@@ -536,12 +589,15 @@ KEYS.forEach(([id,k,cls])=>{
   if(ICON[id])b.innerHTML=ICON[id];else b.textContent=k;
   if(id==='c')b.id='k-c';
   keys.appendChild(b);
+  let capT=null;
   b.addEventListener('pointerdown',e=>{
     if(!st.capture)return;
     e.preventDefault();e.stopImmediatePropagation();
     b.classList.add('down');setTimeout(()=>b.classList.remove('down'),120);
+    if(id==='c'){capT=setTimeout(()=>{capT=null;cancelCapture();flash();},HOLD_MS);return;} // hold AC: cancel the flip
     captureKey(k);
   });
+  ['pointerup','pointercancel','pointerleave'].forEach(x=>b.addEventListener(x,()=>{if(capT){clearTimeout(capT);capT=null;}}));
   if(/^k\d$/.test(id)){
     const d=k;
     if(d==='0')press(b,()=>digit('0'),()=>secret(()=>{if(run.armed)run.armed=false;else rearm();}));
@@ -671,6 +727,10 @@ const motion={last:0,down:false,since:0,fired:false};
 function startCapture(){
   if(cfg.trigger!=='face'||!pending()||!$('sheet').hidden||st.capture)return;
   let V,op='+';
+  // Snapshot so an accidental flip can be undone exactly.
+  snap={st:{tokens:st.tokens.slice(),tstr:st.tstr.slice(),carried:st.carried,entry:st.entry,raw:st.raw,value:st.value,
+    justEval:st.justEval,forced:st.forced,lastExpr:st.lastExpr},run:null};
+  const since0=run.since,cap0=run.captured;
   if(st.justEval){
     V=st.value;st.tokens=[V];st.tstr=[resultStr()];st.carried=true;st.justEval=false;st.forced=null;
   }else{
@@ -683,16 +743,30 @@ function startCapture(){
   const f=applyStep(steps()[run.idx],V);
   run.idx++;run.since=0;run.captured=null;
   if(!f){render();renderDot();return;}
+  snap.run={idx:run.idx-1,since:since0,captured:cap0};
   if(op!=='+'&&op!=='−')op='+';
   let x=op==='−'?V-f.num:f.num-V;
   if(x<0){op=op==='+'?'−':'+';x=-x;}
   st.tokens.push(op);st.tstr.push(op);st.entry=null;st.raw='';
-  st.capture={need:plain(x),typed:0,phase:'down',str:f.str};
+  st.capture={need:plain(x),typed:0,phase:'down',str:f.str,snap};
   render();renderDot();
   try{if(navigator.vibrate)navigator.vibrate(12);}catch(e){}
 }
+let snap=null;
+// Put the force step back in the queue (used when a capture is abandoned).
+function giveBackStep(){
+  const s=st.capture&&st.capture.snap&&st.capture.snap.run;if(!s)return;
+  run.idx=s.idx;run.since=s.since||0;run.captured=s.captured==null?null:s.captured;
+}
+// Undo a capture: their sum goes back to how it was and the force stays armed.
+function cancelCapture(){
+  const c=st.capture;if(!c)return;
+  giveBackStep();Object.assign(st,c.snap.st);st.capture=null;
+  render();renderDot();
+}
 function finishCapture(){
   const c=st.capture;if(!c||c.phase!=='down')return;
+  if(c.typed===0){cancelCapture();return;} // flipped and back with nothing tapped: treat as an accident
   c.phase='locked';st.entry=c.need;render();
 }
 function captureKey(k){
@@ -779,6 +853,7 @@ function refresh(){
   $('encPrev').textContent=`Example: 1582 entered → result ends in ${enc}.`;
   const st2=!run.armed?'Disarmed':run.override?'Encoding mode':pending()?(cfg.trigger==='face'?`Armed, step ${run.idx+1} of ${steps().length}, waiting for face down`:`Armed, step ${run.idx+1} of ${steps().length}, = pressed ${run.since} since last`):'Queue finished';
   $('status').textContent=st2+'.';
+  const lp=$('linkPrev');if(lp)lp.textContent=buildLink();
 }
 function openSheet(){
   closeMenu();
@@ -806,6 +881,11 @@ async function checkUpdate(){
   }catch(e){msg.textContent='Could not reach the server. Try again with signal.';}
 }
 $('updBtn').addEventListener('click',checkUpdate);
+$('linkBtn').addEventListener('click',async()=>{
+  const u=buildLink(),b=$('linkBtn');
+  try{await navigator.clipboard.writeText(u);b.textContent='Copied';}catch(e){b.textContent='Select it below';}
+  setTimeout(()=>{b.textContent='Copy';},1500);
+});
 $('rearm').addEventListener('click',()=>{rearm();renderDot();refresh();});
 $('addStep').addEventListener('click',()=>{if(cfg.steps.length<MAXSTEPS){cfg.steps.push(newStep());save();renderSteps();}});
 $('steps').addEventListener('click',e=>{
