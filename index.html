@@ -18,6 +18,9 @@
   --panel:#1c1c1e;--field:#2c2c2e;--muted:#8e8e93;
   --padT:env(safe-area-inset-top,0px);--padB:calc(env(safe-area-inset-bottom,0px) + 10px);
 }
+@supports (color:color(display-p3 1 1 1)){
+  :root{--op:color(display-p3 0.941 0.596 0.216);--op-a:color(display-p3 0.984 0.78 0.56);}
+}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#000;}}
 :root[data-theme="dark"]{--bg:#000;}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
@@ -72,15 +75,16 @@ body{margin:0;height:100%;background:var(--bg);color:#fff;overflow:hidden;oversc
 /* mode menu */
 #scrim{position:fixed;inset:0;z-index:19;}
 #scrim[hidden],#menu[hidden]{display:none;}
-#menu{position:absolute;top:0;right:calc(16px + env(safe-area-inset-right,0px));z-index:20;width:250px;padding:8px 0;
-  background:rgba(28,28,30,.94);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
-  border:1px solid rgba(255,255,255,.08);border-radius:26px;box-shadow:0 10px 40px rgba(0,0,0,.6);}
-.mi{display:flex;align-items:center;width:100%;background:none;border:0;color:#fff;font:inherit;font-size:18px;padding:11px 18px 11px 14px;text-align:left;}
-.mi .ck{width:24px;font-size:16px;}
-.mi .ic{width:42px;display:flex;align-items:center;}
-.mi .ic svg{width:24px;height:24px;}
+#menu{position:absolute;top:var(--padT);right:calc(13px + env(safe-area-inset-right,0px));z-index:20;width:248px;padding:10px 0 9px;
+  background:rgba(34,34,34,.96);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);
+  border:1px solid rgba(255,255,255,.07);border-radius:34px;box-shadow:0 12px 40px rgba(0,0,0,.6);}
+.mi{display:flex;align-items:center;width:100%;height:42px;background:none;border:0;color:#fff;font:inherit;font-size:19.5px;padding:0 16px 0 19px;text-align:left;}
+.mi .ck{width:26px;display:flex;align-items:center;}
+.mi .ck svg{width:15px;height:15px;}
+.mi .ic{width:34px;display:flex;align-items:center;font-size:17px;}
+.mi .ic svg{width:22px;height:22px;}
 .mi.down{background:rgba(255,255,255,.08);}
-.msep{height:1px;background:rgba(255,255,255,.12);margin:6px 18px;}
+.msep{height:1px;background:rgba(255,255,255,.13);margin:10px 23px 11px;}
 
 /* history */
 .hist{position:fixed;inset:0;z-index:15;}
@@ -160,11 +164,11 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--op);margin:0;}
   <div id="keys"></div>
   <div id="scrim" hidden></div>
   <div id="menu" hidden>
-    <button class="mi"><span class="ck">✓</span><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7.5h6M7 4.5v6M14 7.5h6M4.5 14.5l5 5M9.5 14.5l-5 5M14 17h6"/><circle cx="17" cy="14.2" r=".6" fill="currentColor"/><circle cx="17" cy="19.8" r=".6" fill="currentColor"/></svg></span>Basic</button>
-    <button class="mi"><span class="ck"></span><span class="ic" style="font-style:italic;font-size:17px">f(x)</span>Scientific</button>
-    <button class="mi"><span class="ck"></span><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 8h16M12 3v18M6 13l5 5M11 13l-5 5M15 15.5h5"/></svg></span>Math Notes</button>
+    <button class="mi"><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13l5 5L20 6"/></svg></span><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h7M6.5 3v7M14 6.5h7M3.8 14.2l5.4 5.4M9.2 14.2l-5.4 5.4M14 17h7"/><circle cx="17.5" cy="14" r=".9" fill="currentColor" stroke="none"/><circle cx="17.5" cy="20" r=".9" fill="currentColor" stroke="none"/></svg></span>Basic</button>
+    <button class="mi"><span class="ck"></span><span class="ic"><span style="font-style:italic;font-family:Georgia,serif">f</span>(x)</span>Scientific</button>
+    <button class="mi"><span class="ck"></span><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11h18M12 5v16M6.5 15l5 5M11.5 15l-5 5M2.5 3l2 2.5M6.5 3l-3.5 6"/></svg></span>Math Notes</button>
     <div class="msep"></div>
-    <button class="mi"><span class="ck"></span><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-4-4M19 16H5l4 4"/></svg></span>Convert</button>
+    <button class="mi"><span class="ck"></span><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7.5H5M8.5 4L5 7.5 8.5 11M4 16.5h15M15.5 13l3.5 3.5-3.5 3.5"/></svg></span>Convert</button>
   </div>
 </div>
 
@@ -247,7 +251,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--op);margin:0;}
 <script>
 (()=>{
 const OPS={'+':(a,b)=>a+b,'−':(a,b)=>a-b,'×':(a,b)=>a*b,'÷':(a,b)=>a/b};
-const APP_VERSION='8';
+const APP_VERSION='9';
 const UNLOCK_CODE='5520005'; // type this, then hold = to unlock a locked phone
 const KEY='calcForceCfg.v2',OLD='calcForceCfg.v1',MAXSTEPS=9,LOCKKEY='calcLock.v1';
 let locked=false;try{locked=localStorage.getItem(LOCKKEY)==='1';}catch(e){}
