@@ -9,21 +9,14 @@
 <meta name="apple-mobile-web-app-title" content="Calculator">
 <meta name="theme-color" content="#000000">
 <title>Calculator</title>
-<script>
-// Look: iPhone Calculator by default, a Samsung-style calculator on Android.
-// ?skin=samsung or ?skin=ios forces one (for previewing on another phone).
-(function(){var q=(location.search.match(/[?&]skin=(\w+)/)||[])[1];
-  var s=q==='samsung'||q==='ios'?q:(/Android/i.test(navigator.userAgent)?'samsung':'ios');
-  document.documentElement.setAttribute('data-skin',s);})();
-</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-512.png">
 <style>
 :root{
-  --bg:#000;--num:#2a2a2c;--num-a:#5e5e62;--fn:#5c5c5e;--fn-a:#8c8c90;--op:#f29a36;--op-a:#f8c793;
+  --bg:#000;--num:#333333;--num-a:#737373;--fn:#616161;--fn-a:#9c9c9c;--op:#f09837;--op-a:#fbc78f;
   --panel:#1c1c1e;--field:#2c2c2e;--muted:#8e8e93;
-  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+  --padT:env(safe-area-inset-top,0px);--padB:calc(env(safe-area-inset-bottom,0px) + 10px);
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#000;}}
 :root[data-theme="dark"]{--bg:#000;}
@@ -32,36 +25,37 @@ html{height:100%;background:var(--bg);scroll-padding-top:env(safe-area-inset-top
 body{margin:0;height:100%;background:var(--bg);color:#fff;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;}
 
-#app{position:relative;height:100%;max-width:960px;margin:0 auto;display:flex;flex-direction:column;
-  padding:0 calc(16px + env(safe-area-inset-right,0px)) 10px calc(16px + env(safe-area-inset-left,0px));}
-#top{flex:none;display:flex;align-items:flex-start;position:relative;z-index:3;padding-top:2px;}
+#app{position:absolute;top:0;left:0;right:0;height:var(--appH,100%);max-width:960px;margin:0 auto;display:flex;flex-direction:column;
+  padding:var(--padT) calc(16px + env(safe-area-inset-right,0px)) var(--padB) calc(16px + env(safe-area-inset-left,0px));}
+#probe{position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);}
+#top{flex:none;display:flex;align-items:flex-start;position:relative;z-index:3;}
 #hot{flex:1;height:72px;}
-.round{flex:none;width:44px;height:44px;border-radius:50%;background:#1b1b1b;border:1px solid rgba(255,255,255,.09);color:#fff;
+.round{flex:none;width:44px;height:44px;border-radius:50%;background:#1f1f1f;border:1px solid rgba(255,255,255,.08);color:#fff;
   display:flex;align-items:center;justify-content:center;padding:0;transition:background-color .3s;}
-.round svg{width:24px;height:24px;}
+.round svg{width:25px;height:25px;}
 .round.down{transition:none;background:#3a3a3c;}
 #dot{position:absolute;left:50%;top:6px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:#262626;opacity:0;pointer-events:none;}
 #dot.flash{background:#6a6a6a;}
-#dot.warn{animation:dotBlink 1s steps(1,end) infinite;}
-@keyframes dotBlink{0%{opacity:1}50%{opacity:0}}
 
 #display{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;padding:0 2px 12px;}
 .line{width:100%;display:flex;justify-content:flex-end;overflow:hidden;}
 .line.over{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 48px);mask-image:linear-gradient(to right,transparent 0,#000 48px);}
 #num,#expr{flex:none;white-space:nowrap;line-height:1.08;}
-#num{font-weight:300;letter-spacing:-0.015em;font-size:min(23vw,92px);}
-#expr{font-weight:400;color:#9a9a9f;font-size:min(10.5vw,42px);margin-bottom:6px;}
+#num{font-weight:300;letter-spacing:-0.015em;font-size:min(16.7vw,68px);}
+#expr{font-weight:400;color:#9a9a9f;font-size:min(8.2vw,33px);margin-bottom:6px;}
 
 #keys{flex:none;display:grid;grid-template-columns:repeat(4,1fr);gap:min(2.2vw,10px);
   grid-template-areas:"bs c pc dv" "k7 k8 k9 mu" "k4 k5 k6 mi" "k1 k2 k3 pl" "pm k0 dt eq";}
 .k{aspect-ratio:1/1;border-radius:50%;border:1px solid rgba(255,255,255,.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
   background:var(--num);color:#fff;font:inherit;font-size:min(9vw,36px);font-weight:400;
   display:flex;align-items:center;justify-content:center;padding:0;transition:background-color .3s ease;}
-.k svg{width:.95em;height:.95em;}
+.k svg{width:1.15em;height:1.15em;}
+.k[data-k="⌫"] svg{width:1.4em;height:1.4em;}
 .k.down{transition:none;background:var(--num-a);}
 .k.fn{background:var(--fn);}
 .k.fn.down{background:var(--fn-a);}
-.k.op{background:linear-gradient(180deg,#f4a245,#ec922c);}
+.k.op{background:var(--op);}
 .k.op.down{background:var(--op-a);}
 .k.op.active{background:#fff;color:var(--op);transition:none;}
 
@@ -73,39 +67,6 @@ body{margin:0;height:100%;background:var(--bg);color:#fff;overflow:hidden;oversc
   #keys{height:55vh;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(4,1fr);gap:8px 10px;
     grid-template-areas:"k7 k8 k9 bs dv" "k4 k5 k6 c mu" "k1 k2 k3 pc mi" "pm k0 dt eq pl";}
   .k{aspect-ratio:auto;border-radius:999px;font-size:min(6vh,25px);}
-}
-
-/* ---------- Samsung-style skin (rough) ---------- */
-#sbar,.k.sx{display:none;}
-:root[data-skin="samsung"]{--s-bg:#000;--s-key:#1f1f1f;--s-key-a:#3a3a3a;--s-txt:#fafafa;--s-green:#5fb760;--s-eq:#3e9a40;--s-red:#ef6a5c;--s-line:#2a2a2a;--s-sub:#8d8d8d;}
-@media (prefers-color-scheme: light){:root[data-skin="samsung"]{--s-bg:#fcfcfc;--s-key:#f1f1f1;--s-key-a:#d8d8d8;--s-txt:#111;--s-green:#3d9b3e;--s-eq:#41a043;--s-red:#e2533f;--s-line:#e3e3e3;--s-sub:#777;}}
-:root[data-skin="samsung"],[data-skin="samsung"] body{background:var(--s-bg);color:var(--s-txt);font-family:Roboto,"Samsung Sans","SamsungOne",system-ui,sans-serif;}
-[data-skin="samsung"] #top .round{display:none;}
-[data-skin="samsung"] #display{justify-content:flex-start;padding:18px 4px 8px;}
-[data-skin="samsung"] #display .line{order:0;}
-[data-skin="samsung"] #numLine{order:-1;}
-[data-skin="samsung"] #num{font-weight:400;font-size:min(14vw,56px);letter-spacing:0;}
-[data-skin="samsung"] #expr{display:none;}
-[data-skin="samsung"] #sbar{display:flex;flex:none;align-items:center;gap:22px;padding:6px 10px 12px;margin-bottom:14px;border-bottom:1px solid var(--s-line);}
-[data-skin="samsung"] #sbar .round{width:34px;height:34px;background:none;border:0;color:var(--s-sub);display:flex;}
-[data-skin="samsung"] #sbar .round svg{width:23px;height:23px;}
-[data-skin="samsung"] #sbar .grow{flex:1;}
-[data-skin="samsung"] #sbar .k{all:unset;width:34px;height:34px;display:flex;align-items:center;justify-content:center;color:var(--s-green);font-size:24px;}
-[data-skin="samsung"] #sbar .k svg{width:26px;height:26px;}
-[data-skin="samsung"] #keys{grid-template-areas:"c pa pc dv" "k7 k8 k9 mu" "k4 k5 k6 mi" "k1 k2 k3 pl" "pm k0 dt eq";gap:min(3vw,14px);}
-[data-skin="samsung"] .k{touch-action:none;background:var(--s-key);color:var(--s-txt);border:0;box-shadow:none;font-size:min(8.5vw,32px);font-weight:400;}
-[data-skin="samsung"] .k.sx{display:flex;}
-[data-skin="samsung"] .k.down{background:var(--s-key-a);}
-[data-skin="samsung"] .k.fn,[data-skin="samsung"] .k.op{background:var(--s-key);color:var(--s-green);}
-[data-skin="samsung"] .k.fn.down,[data-skin="samsung"] .k.op.down{background:var(--s-key-a);}
-[data-skin="samsung"] .k.op.active{background:var(--s-key);color:var(--s-green);}
-[data-skin="samsung"] #k-c{color:var(--s-red);}
-[data-skin="samsung"] .k[data-k="="]{background:var(--s-eq);color:#fff;}
-[data-skin="samsung"] .k[data-k="="].down{background:var(--s-green);}
-[data-skin="samsung"] .k.ksym{font-size:min(9.5vw,36px);}
-@media (orientation:landscape){
-  [data-skin="samsung"] #keys{grid-template-columns:repeat(4,1fr);grid-template-areas:"c pa pc dv" "k7 k8 k9 mu" "k4 k5 k6 mi" "k1 k2 k3 pl" "pm k0 dt eq";grid-template-rows:repeat(5,1fr);height:62vh;}
-  [data-skin="samsung"] #sbar{margin-bottom:6px;padding-bottom:6px;}
 }
 
 /* mode menu */
@@ -171,6 +132,9 @@ body{margin:0;height:100%;background:var(--bg);color:#fff;overflow:hidden;oversc
 .seg button{flex:1;border:0;background:none;color:#ddd;font:inherit;font-size:15px;padding:7px 4px;border-radius:7px;}
 .seg button.on{background:#636366;color:#fff;}
 .prev{color:var(--muted);font-size:14px;margin:8px 0 0;}
+.stp{display:flex;align-items:center;gap:10px;}
+.stp b{min-width:2.6em;text-align:center;font-weight:500;}
+.sbtn{width:36px;height:32px;border:0;border-radius:8px;background:var(--field);color:#fff;font:inherit;font-size:20px;line-height:1;padding:0;}
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--op);margin:0;}
 #addStep{width:100%;background:var(--panel);color:var(--op);border:0;border-radius:12px;padding:13px;font:inherit;font-size:16px;font-weight:600;}
 #addStep:disabled{color:#555;}
@@ -180,19 +144,19 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--op);margin:0;}
 </style>
 </head>
 <body>
+<div id="probe"></div>
 <div id="app">
   <div id="top">
     <button class="round" id="histBtn" aria-label="History">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M12 7v5H8"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.3"/><path d="M12 6.6V12H7.6"/></svg>
     </button>
     <div id="hot"></div>
     <button class="round" id="modeBtn" aria-label="Mode">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5.5" y="2.8" width="13" height="18.4" rx="2.6"/><rect x="8" y="5.3" width="8" height="3.4" rx=".8" fill="currentColor" stroke="none"/><g fill="currentColor" stroke="none"><circle cx="9" cy="12.2" r="1.05"/><circle cx="12" cy="12.2" r="1.05"/><circle cx="15" cy="12.2" r="1.05"/><circle cx="9" cy="15.3" r="1.05"/><circle cx="12" cy="15.3" r="1.05"/><circle cx="15" cy="15.3" r="1.05"/><circle cx="9" cy="18.4" r="1.05"/><circle cx="12" cy="18.4" r="1.05"/><circle cx="15" cy="18.4" r="1.05"/></g></svg>
+      <svg viewBox="0 0 24 24"><rect x="5.6" y="2.4" width="12.8" height="19.2" rx="2.8" fill="currentColor"/><rect x="7.9" y="4.7" width="8.2" height="3.3" rx=".7" fill="#1f1f1f"/><g fill="#1f1f1f"><circle cx="9" cy="11.4" r="1.15"/><circle cx="12" cy="11.4" r="1.15"/><circle cx="15" cy="11.4" r="1.15"/><circle cx="9" cy="14.7" r="1.15"/><circle cx="12" cy="14.7" r="1.15"/><circle cx="15" cy="14.7" r="1.15"/><circle cx="9" cy="18" r="1.15"/><circle cx="12" cy="18" r="1.15"/><circle cx="15" cy="18" r="1.15"/></g></svg>
     </button>
     <div id="dot"></div>
   </div>
   <div id="display"><div class="line" id="exprLine"><span id="expr"></span></div><div class="line" id="numLine"><span id="num">0</span></div></div>
-  <div id="sbar"><span id="sHist"></span><button class="round" id="sRuler" aria-label="Unit converter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="2.5" y="8" width="19" height="8" rx="1.2"/><path d="M6 8v3M9.5 8v4M13 8v3M16.5 8v4"/></svg></button><span id="sMode"></span><span class="grow"></span><span id="sBack"></span></div>
   <div id="keys"></div>
   <div id="scrim" hidden></div>
   <div id="menu" hidden>
@@ -245,6 +209,12 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--op);margin:0;}
       <p class="prev" id="encPrev"></p>
     </div>
 
+    <p class="group">Layout</p>
+    <div class="sec">
+      <div class="row first"><span>Top buttons (down +)</span><span class="stp"><button class="sbtn" data-lay="top" data-d="-2">−</button><b id="layTop"></b><button class="sbtn" data-lay="top" data-d="2">+</button></span></div>
+      <div class="row"><span>Keypad (down +)</span><span class="stp"><button class="sbtn" data-lay="keys" data-d="-2">−</button><b id="layKeys"></b><button class="sbtn" data-lay="keys" data-d="2">+</button></span></div>
+      <p class="prev">Points from the stock position. Tap Done to see the change. Reset: set both to 0.</p>
+    </div>
     <p class="group">Display</p>
     <div class="sec">
       <div class="row first"><span>Commas in numbers</span><input type="checkbox" id="commas"></div>
@@ -253,7 +223,6 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--op);margin:0;}
 
     <p class="group">Hidden controls</p>
     <p class="help">
-      <b>All hidden presses are 2-second holds.</b><br>
       <b>Long-press the mode button</b> (or the blank area at the top): this panel. Closing it re-arms.<br>
       <b>Long-press 1–9:</b> step 1 fires on that = press. Re-arms.<br>
       <b>Long-press 0:</b> disarm. Again: re-arm the full queue.<br>
@@ -263,20 +232,10 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--op);margin:0;}
       <b>Long-press =:</b> number on screen is added as a new last step.<br>
       <b>Long-press decimal point:</b> wipe and lock. Forces and history cleared; the phone becomes a plain calculator with no hidden controls. To unlock: type the unlock code, then hold =. Unlocking restores the default forces.<br>
       <b>Face-down trigger:</b> choose it under Queue → Trigger. Press +, turn the phone face down, and let them tap any keys. Digits become the needed number; extra or wrong taps are ignored. Face up, only = works. If no + was pressed, one is added.<br>
-      <b>Long-press the history button:</b> allow motion access. Do this after reopening the app if the face-down trigger stops responding. While face down is the trigger, the armed dot blinks whenever motion access is off.<br>
-      <b>Face-down safety:</b> flipped and turned back up with nothing tapped, nothing happens and the force stays armed. Hold AC for 2 seconds while a flip is in progress to cancel it the same way.<br>
-      <b>Forced answers:</b> if the line above can't be made to add up (×, ÷ or a single number), it is left blank and the result stays out of history.<br>
-      <b>Routine link:</b> copy the link below and write it to an NFC tag or QR code. Opening it on any phone, including a borrowed one, loads these forces and the trigger; the code then disappears from the address bar. A locked phone ignores it.<br>
-      <b>Lock after the last force:</b> once the last force lands, the phone quietly becomes a plain calculator (as if the decimal were held), leaving nothing to find later. The answer stays on screen. Unlock with the code as usual.<br>
+      <b>Long-press the history button:</b> allow motion access. Do this after reopening the app if the face-down trigger stops responding.<br>
       Each hidden action clears the screen to 0.
     </p>
     <button id="rearm">Re-arm now</button>
-    <p class="group">Routine link</p>
-    <div class="sec">
-      <div class="row first"><span>Lock after the last force (borrowed phones)</span><input type="checkbox" id="lockAfter"></div>
-      <div class="row"><span>Link with these forces</span><button class="txtbtn" id="linkBtn">Copy</button></div>
-      <p class="prev" id="linkPrev" style="-webkit-user-select:text;user-select:text;word-break:break-all"></p>
-    </div>
     <p class="group">App</p>
     <div class="sec">
       <div class="row first"><span id="verLabel"></span><button class="txtbtn" id="updBtn">Check for updates</button></div>
@@ -288,14 +247,13 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--op);margin:0;}
 <script>
 (()=>{
 const OPS={'+':(a,b)=>a+b,'−':(a,b)=>a-b,'×':(a,b)=>a*b,'÷':(a,b)=>a/b};
-const APP_VERSION='9';
-const HOLD_MS=2000; // how long a hidden press must be held
+const APP_VERSION='8';
 const UNLOCK_CODE='5520005'; // type this, then hold = to unlock a locked phone
 const KEY='calcForceCfg.v2',OLD='calcForceCfg.v1',MAXSTEPS=9,LOCKKEY='calcLock.v1';
 let locked=false;try{locked=localStorage.getItem(LOCKKEY)==='1';}catch(e){}
 const $=id=>document.getElementById(id);
 const newStep=o=>Object.assign({type:'fixed',value:'',fmt:'MDhm',offset:2,after:1},o||{});
-const defaults=()=>({steps:[newStep({value:'5520005',after:4}),newStep({value:'3702192120',after:2})],pctFmt:'MDhm',pctOffset:2,shift:3,encAfter:3,commas:true,dot:true,trigger:'eq',lockAfter:false});
+const defaults=()=>({steps:[newStep({value:'5520005',after:4}),newStep({value:'3702192120',after:2})],pctFmt:'MDhm',pctOffset:2,shift:3,encAfter:3,commas:true,dot:true,trigger:'eq',layTop:24,layKeys:0});
 
 function load(){
   try{
@@ -322,56 +280,11 @@ function load(){
 let cfg=load();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(cfg));}catch(e){}}
 
-/* ---------- routine links ----------
-   A link can carry forces after the #, for NFC tags and QR codes:
-     #q=5520005@4,date.MDhm.2@1,enc@3&t=eq
-   Steps are separated by commas; @n is the = press it fires on.
-   number@n  ·  date.FORMAT.MINUTES@n  ·  enc@n.   t=eq (= presses) or t=face (face down).
-   l=1 locks the phone into a plain calculator once the last force lands (for borrowed phones).
-   The app loads them, then wipes them from the address bar. A locked phone ignores them. */
-const LINK_FMTS=['MDhm','hm12','hm24','MDY','MDYY','DMY','MD'];
-function parseLink(h){
-  const p={};h.replace(/^#/,'').split('&').forEach(kv=>{const i=kv.indexOf('=');if(i>0)p[kv.slice(0,i)]=decodeURIComponent(kv.slice(i+1));});
-  if(!('q' in p)&&!('t' in p))return null;
-  const out={};
-  if(p.t==='eq'||p.t==='face')out.trigger=p.t;
-  if('q' in p)out.lockAfter=p.l==='1'; // borrowed phones: lock once the last force lands
-  if('q' in p){
-    const steps=[];
-    for(const raw of p.q.split(',').slice(0,MAXSTEPS)){
-      const [body,at]=raw.split('@');const after=Math.min(99,Math.max(1,parseInt(at,10)||1));
-      if(/^enc$/i.test(body))steps.push(newStep({type:'encode',after}));
-      else if(/^date\./i.test(body)){
-        const [,fmt,off]=body.split('.');
-        if(!LINK_FMTS.includes(fmt))return null;
-        steps.push(newStep({type:'date',fmt,offset:Math.min(1440,Math.max(-1440,parseInt(off,10)||0)),after}));
-      }else{
-        const v=body.replace(/[,\s]/g,'');
-        if(v===''||!isFinite(Number(v)))return null;
-        steps.push(newStep({type:'fixed',value:v,after}));
-      }
-    }
-    if(!steps.length)return null;
-    out.steps=steps;
-  }
-  return out;
-}
-function buildLink(){
-  const q=cfg.steps.map(s=>(s.type==='encode'?'enc':s.type==='date'?`date.${s.fmt}.${+s.offset||0}`:String(s.value).replace(/[,\s]/g,''))+'@'+(+s.after||1)).join(',');
-  return location.origin+location.pathname+'#q='+q+'&t='+cfg.trigger+(cfg.lockAfter?'&l=1':'');
-}
-(function fromLink(){
-  if(!location.hash)return;
-  const l=locked?null:parseLink(location.hash);
-  if(l){Object.assign(cfg,l);save();}
-  try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}
-})();
-
 /* ---------- force runtime ---------- */
 const run={armed:true,idx:0,since:0,captured:null,override:null};
 const steps=()=>run.override||cfg.steps;
 const pending=()=>!locked&&run.armed&&run.idx<steps().length;
-function rearm(){st.capture=null;run.armed=true;run.idx=0;run.since=0;run.captured=null;run.override=null;}
+function rearm(){run.armed=true;run.idx=0;run.since=0;run.captured=null;run.override=null;}
 
 /* ---------- calculator state ---------- */
 // tokens: numbers and operator strings; tstr: the matching display strings (plain, no commas)
@@ -432,16 +345,15 @@ function op(o){
 function balance(nums,strs,carried,delta){
   if(!isFinite(delta)||Math.abs(delta)<1e-12)return strs;
   const n=nums.length,cands=[];
-  if(n<2)return null;
   for(let i=0;i<n-1;i+=2){
     const prev=i>0?nums[i-1]:'+',next=nums[i+1];
     if((prev==='+'||prev==='−')&&(next==='+'||next==='−'))cands.push(i);
   }
-  if(!cands.length)return null;
-  const pick=cands[0];
+  if(!cands.length)return strs;
+  const pick=carried&&cands[0]===0?0:cands[0];
   const sign=pick>0&&nums[pick-1]==='−'?-1:1;
   const nv=nums[pick]+sign*delta;
-  if(!(nv>=0))return null;
+  if(!(nv>=0))return strs;
   const out=strs.slice();out[pick]=plain(nv);return out;
 }
 function exprText(nums,strs){
@@ -473,25 +385,16 @@ function equals(){
     const s=steps()[run.idx];
     if(run.since>=(+s.after||1)){
       const f=applyStep(s,r);
-      if(f){const b=balance(nums,strs,carried,f.num-r);strs=b;r=f.num;fstr=f.str;}
+      if(f){strs=balance(nums,strs,carried,f.num-r);r=f.num;fstr=f.str;}
       run.idx++;run.since=0;run.captured=null;
     }
   }
-  // If the line above can't be made to add up to a forced answer, leave it blank and keep it out of history.
-  st.lastExpr=strs?exprText(nums,strs):'';
-  const lockNow=fstr!==null&&cfg.lockAfter&&!run.override&&run.armed&&run.idx>=steps().length;
-  if(strs)addHistory(st.lastExpr,fstr!==null?fmtEntry(fstr):fmtNum(r),fstr!==null?fstr:fullStr(r),fstr!==null);
+  st.lastExpr=exprText(nums,strs);
+  addHistory(st.lastExpr,fstr!==null?fmtEntry(fstr):fmtNum(r),fstr!==null?fstr:fullStr(r),fstr!==null);
   resetExpr();st.entry=null;st.raw='';st.value=r;st.justEval=true;st.forced=fstr;
-  render();
-  if(lockNow)lockQuiet();
-  renderDot();
+  render();renderDot();
 }
-// Borrowed phones: after the last force, quietly become a plain calculator. The answer stays on screen.
-function lockQuiet(){
-  cfg=defaults();cfg.steps=[newStep({after:4})];save();
-  run.armed=false;locked=true;try{localStorage.setItem(LOCKKEY,'1');}catch(e){}
-}
-function allClear(){if(st.capture)giveBackStep();st.capture=null;st.pendingForce=null;resetExpr();st.entry=null;st.raw='';st.value=0;st.lastOp=null;st.lastOperand=null;st.justEval=false;st.forced=null;st.lastExpr='';}
+function allClear(){st.capture=null;st.pendingForce=null;resetExpr();st.entry=null;st.raw='';st.value=0;st.lastOp=null;st.lastOperand=null;st.justEval=false;st.forced=null;st.lastExpr='';}
 function clearKey(){
   if(st.entry!==null&&st.tokens.length){st.entry=null;st.raw='';}
   else allClear();
@@ -585,6 +488,27 @@ function fitLine(el,line,minRatio){
   if(el.getBoundingClientRect().width>w)line.classList.add('over');
 }
 function fit(){fitLine(num,numLine,0.58);fitLine(expr,exprLine,0.42);}
+/* Layout: matches the stock calculator's positions measured on a 6.1" iPhone
+   (top buttons 47pt from the top of the screen, keypad 62pt from the bottom).
+   iOS 26 can misreport the viewport height for Home Screen apps, so when the app
+   is drawn under the status bar the screen height is used instead. */
+function layout(){
+  const R=document.documentElement.style,pr=$('probe'),cs=getComputedStyle(pr);
+  const insT=parseFloat(cs.paddingTop)||0,insB=parseFloat(cs.paddingBottom)||0;
+  const standalone=window.navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
+  const portrait=window.innerHeight>=window.innerWidth;
+  const top=+cfg.layTop||0,keys=+cfg.layKeys||0;
+  if(!portrait){R.removeProperty('--appH');R.removeProperty('--padT');R.removeProperty('--padB');fit();return;}
+  const underBar=standalone&&insT>20;
+  const sh=Math.max(screen.width,screen.height);
+  const H=underBar?Math.max(window.innerHeight,sh):window.innerHeight;
+  R.setProperty('--appH',H+'px');
+  const t=underBar?47:Math.max(insT,8);
+  const b=underBar?62:(standalone?Math.max(insB+10,16):insB+10);
+  R.setProperty('--padT',Math.max(0,t+top)+'px');
+  R.setProperty('--padB',Math.max(4,b-keys)+'px');
+  fit();
+}
 function render(){
   let big,small='';
   if(st.justEval){big=st.forced!==null?fmtEntry(st.forced):fmtNum(st.value);small=st.lastExpr;}
@@ -592,11 +516,9 @@ function render(){
   else big=st.entry!==null?fmtOperand(st.entry,0):fmtNum(st.value);
   num.textContent=big;expr.textContent=small;exprLine.style.visibility=small?'visible':'hidden';
   fit();
-  $('k-c').textContent=SKIN==='samsung'?'C':(st.entry!==null||st.tokens.length?'C':'AC');
+  $('k-c').textContent=st.entry!==null||st.tokens.length?'C':'AC';
 }
-// Blinks while the face-down trigger is armed but no motion readings are arriving.
-function motionWarn(){return cfg.dot&&cfg.trigger==='face'&&pending()&&!st.capture&&!motionActive();}
-function renderDot(){const d=$('dot');d.classList.toggle('warn',motionWarn());d.style.opacity=cfg.dot&&pending()?'1':'0';}
+function renderDot(){$('dot').style.opacity=cfg.dot&&pending()?'1':'0';}
 function flash(){
   try{if(navigator.vibrate)navigator.vibrate(12);}catch(e){}
   if(!cfg.dot)return;
@@ -609,7 +531,7 @@ function press(el,tap,long,keepLocked){
   let t=null;
   el.addEventListener('pointerdown',e=>{
     e.preventDefault();el.classList.add('down');
-    if(long&&(!locked||keepLocked))t=setTimeout(()=>{t=null;el.classList.remove('down');long();},HOLD_MS);
+    if(long&&(!locked||keepLocked))t=setTimeout(()=>{t=null;el.classList.remove('down');long();},650);
     else if(tap)tap();
   });
   const up=e=>{
@@ -620,7 +542,7 @@ function press(el,tap,long,keepLocked){
 }
 function secret(fn){fn();allClear();render();renderDot();flash();}
 
-const SV=(p,extra)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const SV=(p,extra)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const ICON={
   bs:SV('<path d="M8.6 5.5h10.6a1.6 1.6 0 0 1 1.6 1.6v9.8a1.6 1.6 0 0 1-1.6 1.6H8.6L3.4 12z"/><path d="M11.6 9.4l5.2 5.2M16.8 9.4l-5.2 5.2"/>'),
   dv:SV('<path d="M4.5 12h15"/><circle cx="12" cy="6.6" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="17.4" r="1.3" fill="currentColor" stroke="none"/>'),
@@ -630,8 +552,7 @@ const ICON={
   eq:SV('<path d="M5 9h14M5 15h14"/>'),
   pm:SV('<path d="M3.8 7.5h6M6.8 4.5v6M16.5 4l-8.5 16.5M14 17.5h6"/>')
 };
-const SKIN=document.documentElement.getAttribute('data-skin');
-const KEYS=[['bs','⌫','fn'],['c','AC','fn'],['pa','( )','fn sx'],['pc','%','fn'],['dv','÷','op'],
+const KEYS=[['bs','⌫','fn'],['c','AC','fn'],['pc','%','fn'],['dv','÷','op'],
   ['k7','7'],['k8','8'],['k9','9'],['mu','×','op'],
   ['k4','4'],['k5','5'],['k6','6'],['mi','−','op'],
   ['k1','1'],['k2','2'],['k3','3'],['pl','+','op'],
@@ -640,19 +561,15 @@ const keys=$('keys');
 KEYS.forEach(([id,k,cls])=>{
   const b=document.createElement('button');
   b.className='k'+(cls?' '+cls:'');b.style.gridArea=id;b.dataset.k=k;
-  if(SKIN==='samsung'&&id!=='bs'){b.textContent=k==='±'?'+/−':k;if(/^[÷×−+=]$/.test(k))b.classList.add('ksym');}
-  else if(ICON[id])b.innerHTML=ICON[id];else b.textContent=k;
+  if(ICON[id])b.innerHTML=ICON[id];else b.textContent=k;
   if(id==='c')b.id='k-c';
   keys.appendChild(b);
-  let capT=null;
   b.addEventListener('pointerdown',e=>{
     if(!st.capture)return;
     e.preventDefault();e.stopImmediatePropagation();
     b.classList.add('down');setTimeout(()=>b.classList.remove('down'),120);
-    if(id==='c'){capT=setTimeout(()=>{capT=null;cancelCapture();flash();},HOLD_MS);return;} // hold AC: cancel the flip
     captureKey(k);
   });
-  ['pointerup','pointercancel','pointerleave'].forEach(x=>b.addEventListener(x,()=>{if(capT){clearTimeout(capT);capT=null;}}));
   if(/^k\d$/.test(id)){
     const d=k;
     if(d==='0')press(b,()=>digit('0'),()=>secret(()=>{if(run.armed)run.armed=false;else rearm();}));
@@ -682,7 +599,6 @@ KEYS.forEach(([id,k,cls])=>{
   else if(id==='mu')press(b,()=>op('×'),()=>secret(()=>{rearm();run.override=[newStep({type:'encode',after:+cfg.encAfter||3})];}));
   else if(id==='bs')press(b,back);
   else if(id==='pm')press(b,sign);
-  else if(id==='pa')press(b,()=>{}); // parentheses: shown for the look only
   else press(b,()=>op(k));
 });
 
@@ -695,12 +611,12 @@ disp.addEventListener('pointerup',e=>{if(sx!==null&&Math.abs(e.clientX-sx)>24)ba
 /* mode menu + history */
 const menu=$('menu'),scrim=$('scrim');
 const closeMenu=()=>{menu.hidden=true;scrim.hidden=true;};
-press($('modeBtn'),()=>{if(SKIN==='samsung')return;menu.hidden=false;scrim.hidden=false;},openSheet);
+press($('modeBtn'),()=>{menu.hidden=false;scrim.hidden=false;},openSheet);
 scrim.addEventListener('pointerdown',e=>{e.preventDefault();closeMenu();});
 menu.querySelectorAll('.mi').forEach(m=>press(m,closeMenu));
 const hb=$('histBtn');let hbT=0;
 hb.addEventListener('pointerdown',e=>{e.preventDefault();hb.classList.add('down');hbT=Date.now();});
-hb.addEventListener('pointerup',()=>{hb.classList.remove('down');if(Date.now()-hbT>=HOLD_MS){if(!locked)requestMotion();}else openHist();});
+hb.addEventListener('pointerup',()=>{hb.classList.remove('down');if(Date.now()-hbT>=650){if(!locked)requestMotion();}else openHist();});
 hb.addEventListener('pointercancel',()=>hb.classList.remove('down'));
 /* history sheet */
 const HKEY='calcHistory.v1';
@@ -772,7 +688,7 @@ window.addEventListener('pointerup',e=>{
 hList.addEventListener('scroll',()=>{if(hList.scrollTop>20&&hSheet.className==='medium')hSheet.className='large';});
 let ht=null;
 const hot=$('hot');
-hot.addEventListener('pointerdown',()=>{ht=setTimeout(()=>{ht=null;openSheet();},HOLD_MS);});
+hot.addEventListener('pointerdown',()=>{ht=setTimeout(()=>{ht=null;openSheet();},700);});
 ['pointerup','pointercancel','pointerleave'].forEach(t=>hot.addEventListener(t,()=>{if(ht){clearTimeout(ht);ht=null;}}));
 
 /* ---------- face-down trigger ---------- */
@@ -783,10 +699,6 @@ const motion={last:0,down:false,since:0,fired:false};
 function startCapture(){
   if(cfg.trigger!=='face'||!pending()||!$('sheet').hidden||st.capture)return;
   let V,op='+';
-  // Snapshot so an accidental flip can be undone exactly.
-  snap={st:{tokens:st.tokens.slice(),tstr:st.tstr.slice(),carried:st.carried,entry:st.entry,raw:st.raw,value:st.value,
-    justEval:st.justEval,forced:st.forced,lastExpr:st.lastExpr},run:null};
-  const since0=run.since,cap0=run.captured;
   if(st.justEval){
     V=st.value;st.tokens=[V];st.tstr=[resultStr()];st.carried=true;st.justEval=false;st.forced=null;
   }else{
@@ -799,30 +711,16 @@ function startCapture(){
   const f=applyStep(steps()[run.idx],V);
   run.idx++;run.since=0;run.captured=null;
   if(!f){render();renderDot();return;}
-  snap.run={idx:run.idx-1,since:since0,captured:cap0};
   if(op!=='+'&&op!=='−')op='+';
   let x=op==='−'?V-f.num:f.num-V;
   if(x<0){op=op==='+'?'−':'+';x=-x;}
   st.tokens.push(op);st.tstr.push(op);st.entry=null;st.raw='';
-  st.capture={need:plain(x),typed:0,phase:'down',str:f.str,snap};
+  st.capture={need:plain(x),typed:0,phase:'down',str:f.str};
   render();renderDot();
   try{if(navigator.vibrate)navigator.vibrate(12);}catch(e){}
 }
-let snap=null;
-// Put the force step back in the queue (used when a capture is abandoned).
-function giveBackStep(){
-  const s=st.capture&&st.capture.snap&&st.capture.snap.run;if(!s)return;
-  run.idx=s.idx;run.since=s.since||0;run.captured=s.captured==null?null:s.captured;
-}
-// Undo a capture: their sum goes back to how it was and the force stays armed.
-function cancelCapture(){
-  const c=st.capture;if(!c)return;
-  giveBackStep();Object.assign(st,c.snap.st);st.capture=null;
-  render();renderDot();
-}
 function finishCapture(){
   const c=st.capture;if(!c||c.phase!=='down')return;
-  if(c.typed===0){cancelCapture();return;} // flipped and back with nothing tapped: treat as an accident
   c.phase='locked';st.entry=c.need;render();
 }
 function captureKey(k){
@@ -858,7 +756,6 @@ function refreshMotion(){
   el.textContent=motionActive()?'Motion sensors: active':'Motion sensors: not active';
 }
 setInterval(()=>{if(!$('sheet').hidden)refreshMotion();},1000);
-setInterval(()=>{const d=$('dot');if(d.classList.contains('warn')!==motionWarn())renderDot();},500);
 
 /* ---------- settings sheet ---------- */
 const FMTS=[['MDhm','Date and time · MDD h:mm'],['hm12','Time · h:mm, 12-hour'],['hm24','Time · H:mm, 24-hour'],
@@ -909,18 +806,23 @@ function refresh(){
   $('encPrev').textContent=`Example: 1582 entered → result ends in ${enc}.`;
   const st2=!run.armed?'Disarmed':run.override?'Encoding mode':pending()?(cfg.trigger==='face'?`Armed, step ${run.idx+1} of ${steps().length}, waiting for face down`:`Armed, step ${run.idx+1} of ${steps().length}, = pressed ${run.since} since last`):'Queue finished';
   $('status').textContent=st2+'.';
-  const lp=$('linkPrev');if(lp)lp.textContent=buildLink();
 }
+function renderLay(){$('layTop').textContent=(cfg.layTop>0?'+':'')+cfg.layTop;$('layKeys').textContent=(cfg.layKeys>0?'+':'')+cfg.layKeys;}
+document.querySelectorAll('[data-lay]').forEach(b=>b.addEventListener('click',()=>{
+  const k=b.dataset.lay==='top'?'layTop':'layKeys';
+  cfg[k]=Math.max(-60,Math.min(60,(+cfg[k]||0)+(+b.dataset.d)));save();renderLay();
+}));
 function openSheet(){
   closeMenu();
   if(locked)return;
+  renderLay();
   $('verLabel').textContent='Version '+APP_VERSION;$('updMsg').textContent='';
   $('pctFmt').innerHTML=fmtOpts(cfg.pctFmt);$('pctOff').value=cfg.pctOffset;
   $('shift').value=cfg.shift;$('encAfter').value=cfg.encAfter;
-  $('commas').checked=cfg.commas;$('dotOn').checked=cfg.dot;$('lockAfter').checked=!!cfg.lockAfter;
+  $('commas').checked=cfg.commas;$('dotOn').checked=cfg.dot;
   renderTrig();renderSteps();$('sheet').hidden=false;
 }
-function closeSheet(){save();rearm();allClear();$('sheet').hidden=true;render();renderDot();}
+function closeSheet(){save();rearm();allClear();$('sheet').hidden=true;layout();render();renderDot();}
 $('done').addEventListener('click',()=>{if(cfg.trigger==='face')requestMotion();closeSheet();});
 async function checkUpdate(){
   const msg=$('updMsg');msg.textContent='Checking…';
@@ -937,11 +839,6 @@ async function checkUpdate(){
   }catch(e){msg.textContent='Could not reach the server. Try again with signal.';}
 }
 $('updBtn').addEventListener('click',checkUpdate);
-$('linkBtn').addEventListener('click',async()=>{
-  const u=buildLink(),b=$('linkBtn');
-  try{await navigator.clipboard.writeText(u);b.textContent='Copied';}catch(e){b.textContent='Select it below';}
-  setTimeout(()=>{b.textContent='Copy';},1500);
-});
 $('rearm').addEventListener('click',()=>{rearm();renderDot();refresh();});
 $('addStep').addEventListener('click',()=>{if(cfg.steps.length<MAXSTEPS){cfg.steps.push(newStep());save();renderSteps();}});
 $('steps').addEventListener('click',e=>{
@@ -962,25 +859,17 @@ function onField(e){
   }else{
     cfg.pctFmt=$('pctFmt').value;cfg.pctOffset=clampInt($('pctOff').value,-1440,1440,0);
     cfg.shift=clampInt($('shift').value,0,9,3);cfg.encAfter=clampInt($('encAfter').value,1,99,3);
-    cfg.commas=$('commas').checked;cfg.dot=$('dotOn').checked;cfg.lockAfter=$('lockAfter').checked;
+    cfg.commas=$('commas').checked;cfg.dot=$('dotOn').checked;
   }
   save();refresh();
 }
 $('sheet').addEventListener('input',onField);
 $('sheet').addEventListener('change',onField);
 
-if(SKIN==='samsung'){
-  $('sHist').replaceWith($('histBtn'));
-  const mb=$('modeBtn');mb.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 13l3 0 3 7 5-16h7"/></svg>';
-  $('sMode').replaceWith(mb);
-  const bk=keys.querySelector('[data-k="⌫"]');bk.style.gridArea='';$('sBack').replaceWith(bk);
-  document.querySelector('meta[name="theme-color"]').setAttribute('content',getComputedStyle(document.documentElement).getPropertyValue('--s-bg').trim()||'#000');
-}
-// Android Chrome: stop the long-press menu so 2-second holds aren't interrupted.
-document.addEventListener('contextmenu',e=>e.preventDefault());
-window.addEventListener('resize',fit);
-window.addEventListener('orientationchange',()=>setTimeout(fit,250));
+window.addEventListener('resize',layout);
+window.addEventListener('orientationchange',()=>setTimeout(layout,300));
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}
+layout();setTimeout(layout,400);
 render();renderDot();
 })();
 </script>
